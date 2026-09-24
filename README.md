@@ -1,6 +1,6 @@
 # Movie Ticket Booking System
 
-A comprehensive, full-stack movie ticket booking application designed to provide a seamless booking experience for users and a robust management system for administrators.
+Demo video: https://drive.google.com/file/d/1HUvA5wab1BHFEYKJacwm3it-RjKkSUue/
 
 ## 🚀 Features
 
