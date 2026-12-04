@@ -52,52 +52,38 @@ Before you begin, ensure you have the following installed:
 -   **Node.js** (v18 or higher recommended) and **npm**
 -   **MySQL** Server
 
-## ⚙️ Installation & Setup
+## 📁 Project Structure
 
-### 1. Clone the Repository
-```bash
-git clone <repository-url>
-cd MovieTicketBooking
+```
+backend/    Spring Boot API (Maven, Dockerfile cho Render)
+frontend/   React + Vite (deploy Vercel)
+docs/       Tài liệu bổ sung (n8n tools)
+vercel.json Cấu hình build Vercel từ root repo
 ```
 
-### 2. Backend Setup
-1.  Navigate to the backend directory:
-    ```bash
-    cd backend
-    ```
-2.  Configure the database:
-    -   Create a MySQL database (e.g., `movie_booking_db`).
-    -   Update `src/main/resources/application.properties` with your database credentials.
-3.  Run the application:
-    ```bash
-    ./mvnw spring-boot:run
-    ```
-    The backend server will start on `http://localhost:8080` (default).
+## ⚙️ Installation & Setup
 
-### 3. Frontend Setup
-1.  Navigate to the frontend directory:
-    ```bash
-    cd frontend
-    ```
-2.  Install dependencies:
-    ```bash
-    npm install
-    ```
-3.  Start the development server:
-    ```bash
-    npm run dev
-    ```
-    The frontend application will run on `http://localhost:5173` (default).
+### 1. Backend
+```bash
+cd backend
+cp .env.example .env      # điền DB, JWT, mail, Cloudinary, payment keys...
+./mvnw spring-boot:run
+```
+API chạy tại `http://localhost:8080`. `BackendApplication` tự nạp `backend/.env`; biến môi trường OS cùng tên được ưu tiên.
+
+### 2. Frontend
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+App chạy tại `http://localhost:5173`.
 
 ## 🔧 Environment Variables
 
-You may need to configure environment variables or `application.properties` for third-party services:
+Danh sách đầy đủ nằm trong:
+-   [`backend/.env.example`](backend/.env.example) — DB, JWT, Google OAuth, Gmail SMTP, Cloudinary, ZaloPay, MoMo, n8n, CORS.
+-   [`frontend/.env.example`](frontend/.env.example) — `VITE_API_BASE_URL`, `VITE_WS_BASE_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_N8N_WEBHOOK_URL`.
 
-**Backend (`application.properties`):**
--   `spring.datasource.url`, `username`, `password`
--   `spring.mail.*` (SMTP settings)
--   `cloudinary.*` (Cloudinary credentials)
--   `google.client.id`, `google.client.secret` (OAuth)
-
-**Frontend (`.env`):**
--   `VITE_API_BASE_URL` (Pointer to backend API)
+Không bao giờ commit file `.env`. Khi deploy, khai báo biến trên Render (backend, kèm `SPRING_PROFILES_ACTIVE=prod`) và Vercel (frontend).
