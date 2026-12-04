@@ -9,6 +9,7 @@ import showtimeService from '../services/showtimeService';
 import { movieService } from '../services/movieService';
 import { cinemaComplexService } from '../services/cinemaComplexService';
 import { websocketService } from '../services/websocketService';
+import { seatHoldService } from '../services/seatHoldService';
 import Seat360Modal from '../features/seat360/components/Seat360Modal';
 import { hasPanoramaForSeat, loadPanoramaManifest } from '../features/seat360/services/panoramaLoader';
 import { useSeat360Store } from '../features/seat360/store/seat360Store';
@@ -277,7 +278,6 @@ export default function BookTicket() {
   const [temporarilySelectedSeats, setTemporarilySelectedSeats] = useState(new Set()); // Seats selected by other users
   const websocketSubscribedRef = useRef(false);
   const selectedSeatsRef = useRef([]); // Keep latest selectedSeats for WebSocket callback
-  const currentSessionIdRef = useRef(null); // Track current user's session ID
   const isNavigatingToCheckoutRef = useRef(false); // Track nếu đang navigate đến checkout
 
   // Initialize showtime from URL params - load from database
@@ -519,14 +519,14 @@ export default function BookTicket() {
           if (bookingShowtimeId === selectedShowtime.showtimeId && booking.seats && Array.isArray(booking.seats) && booking.seats.length > 0) {
             setSelectedSeats(booking.seats);
 
-            // Gửi SELECT lại cho các ghế này qua WebSocket để đánh dấu là user này đang chọn
-            if (websocketService.getConnectionStatus()) {
-              booking.seats.forEach(seatId => {
-                websocketService.sendSeatSelection(selectedShowtime.showtimeId, seatId, 'SELECT');
-              });
-            }
-
-            // Seats will be automatically filtered by sessionId in WebSocket handler
+            // Giữ lại các ghế này ở backend; ghế nào đã bị người khác lấy thì bỏ khỏi lựa chọn
+            const showtimeId = selectedShowtime.showtimeId;
+            booking.seats.forEach(async (seatId) => {
+              const result = await seatHoldService.hold(showtimeId, seatId);
+              if (!result.success) {
+                setSelectedSeats(prev => prev.filter(id => id !== seatId));
+              }
+            });
           }
         }
       } catch (e) {
@@ -534,33 +534,6 @@ export default function BookTicket() {
       }
     }
   }, [selectedShowtime?.showtimeId]);
-
-  // Re-broadcast selected seats when component mounts or connection is established
-  // This ensures that if the page was reloaded (restoring state), the backend knows about the selections
-  useEffect(() => {
-    if (selectedShowtime?.showtimeId && selectedSeats.length > 0) {
-      const broadcastSelections = () => {
-        if (websocketService.getConnectionStatus()) {
-          selectedSeats.forEach(seatId => {
-            websocketService.sendSeatSelection(selectedShowtime.showtimeId, seatId, 'SELECT');
-          });
-        }
-      };
-
-      // Try immediately
-      broadcastSelections();
-
-      // Also set up a listener/interval to retry if connection isn't ready yet
-      const intervalId = setInterval(() => {
-        if (websocketService.getConnectionStatus()) {
-          broadcastSelections();
-          clearInterval(intervalId);
-        }
-      }, 500);
-
-      return () => clearInterval(intervalId);
-    }
-  }, [selectedShowtime, selectedSeats.length]); // Depend on length to avoid loops if array ref changes
 
   // WebSocket connection for real-time seat selection
   useEffect(() => {
@@ -577,10 +550,6 @@ export default function BookTicket() {
     const setupSubscription = () => {
       if (websocketService.getConnectionStatus()) {
         if (!websocketSubscribedRef.current) {
-          // Get current session ID
-          const mySessionId = websocketService.getSessionId();
-          currentSessionIdRef.current = mySessionId;
-          
           websocketService.subscribeToSeats(showtimeId, (update) => {
 
             const currentUserSeats = selectedSeatsRef.current;
@@ -605,21 +574,6 @@ export default function BookTicket() {
                 return newSet;
               });
               return;
-            }
-
-            // Ignore updates from our own session (except batch updates which we handled above)
-            if (update.sessionId && update.sessionId === mySessionId) {
-              return;
-            }
-
-            // Handle individual DESELECTED - remove from user's selection if it was selected
-            if (update.status === 'DESELECTED' && update.seatId) {
-              setSelectedSeats(prev => {
-                if (prev.includes(update.seatId)) {
-                  return prev.filter(id => id !== update.seatId);
-                }
-                return prev;
-              });
             }
 
             // Update temporarily selected seats based on server state
@@ -671,9 +625,7 @@ export default function BookTicket() {
       const currentSelectedSeats = selectedSeatsRef.current;
       if (currentSelectedSeats && currentSelectedSeats.length > 0 && showtimeId && !isNavigatingToCheckoutRef.current) {
         currentSelectedSeats.forEach(seatId => {
-          if (websocketService.getConnectionStatus()) {
-            websocketService.sendSeatSelection(showtimeId, seatId, 'DESELECT');
-          }
+          seatHoldService.release(showtimeId, seatId);
         });
         // Clear selectedSeats khi rời trang (không phải đi đến checkout)
         setSelectedSeats([]);
@@ -791,9 +743,8 @@ export default function BookTicket() {
     }
 
     const wasSelected = selectedSeats.includes(seatId);
-    const action = wasSelected ? 'DESELECT' : 'SELECT';
 
-    // Update local state
+    // Update local state (optimistic) — backend quyết định ai giữ ghế
     setSelectedSeats(prev => {
       if (wasSelected) {
         return prev.filter(id => id !== seatId);
@@ -802,9 +753,20 @@ export default function BookTicket() {
       }
     });
 
-    // Send WebSocket message
     if (selectedShowtime && selectedShowtime.showtimeId) {
-      websocketService.sendSeatSelection(selectedShowtime.showtimeId, seatId, action);
+      const showtimeId = selectedShowtime.showtimeId;
+      if (wasSelected) {
+        seatHoldService.release(showtimeId, seatId);
+      } else {
+        seatHoldService.hold(showtimeId, seatId).then(result => {
+          if (!result.success) {
+            // Người khác đã giữ trước — hoàn tác và đánh dấu ghế đang được giữ
+            setSelectedSeats(prev => prev.filter(id => id !== seatId));
+            setTemporarilySelectedSeats(prev => new Set(prev).add(seatId));
+            alert(result.error);
+          }
+        });
+      }
     }
 
     // Đồng bộ panorama khi modal 360° đang mở (chỉ phòng có panorama NORMAL)

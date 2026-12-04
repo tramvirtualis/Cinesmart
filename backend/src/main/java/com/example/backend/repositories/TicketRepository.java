@@ -62,6 +62,19 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
            "AND (t.order.status IS NULL OR t.order.status <> com.example.backend.entities.enums.OrderStatus.CANCELLED)")
     boolean existsPaidTicketBySeatAndShowtime(@Param("seatId") Long seatId, @Param("showtimeId") Long showtimeId);
 
+    /**
+     * Như existsPaidTicketBySeatAndShowtime nhưng tra theo vị trí ghế ("A1" -> row A, column 1)
+     */
+    @Query("SELECT COUNT(t) > 0 FROM Ticket t " +
+           "WHERE t.showtime.showtimeId = :showtimeId " +
+           "AND t.seat.seatRow = :seatRow " +
+           "AND t.seat.seatColumn = :seatColumn " +
+           "AND t.order.vnpPayDate IS NOT NULL " +
+           "AND (t.order.status IS NULL OR t.order.status <> com.example.backend.entities.enums.OrderStatus.CANCELLED)")
+    boolean existsPaidTicketBySeatPosition(@Param("showtimeId") Long showtimeId,
+                                           @Param("seatRow") String seatRow,
+                                           @Param("seatColumn") Integer seatColumn);
+
     @Query("SELECT COUNT(t) > 0 FROM Ticket t WHERE t.seat.seatId = :seatId")
     boolean existsAnyTicketForSeatId(@Param("seatId") Long seatId);
     

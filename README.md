@@ -32,5 +32,4 @@ Website đặt vé xem phim: chọn ghế realtime, thanh toán online, quản l
 ```
 backend/    Spring Boot API
 frontend/   React + Vite
-docs/       Tài liệu n8n tools
 ```
