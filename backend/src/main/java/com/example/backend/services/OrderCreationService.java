@@ -28,7 +28,8 @@ public class OrderCreationService {
     private final CustomerRepository customerRepository;
     private final PriceService priceService;
     private final TicketRepository ticketRepository;
-    
+    private final SeatHoldService seatHoldService;
+
     /**
      * Tạo đơn hàng từ booking info
      * @param userId ID của user
@@ -106,6 +107,9 @@ public class OrderCreationService {
         // 5. Tạo Tickets (chỉ khi có showtimeId và seatIds)
         List<Ticket> tickets = new ArrayList<>();
         if (showtimeId != null && seatIds != null && !seatIds.isEmpty() && room != null) {
+            // Ghế phải đang được chính user này giữ (khóa seat_holds); gia hạn hold tới hết hạn thanh toán
+            seatHoldService.claimForOrder(showtimeId, seatIds, userId);
+
             for (String seatId : seatIds) {
                 // Parse seatId: "A1" -> row="A", column=1
                 String seatRow = seatId.substring(0, 1);

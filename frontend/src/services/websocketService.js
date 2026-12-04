@@ -10,7 +10,6 @@ class WebSocketService {
     this.maxReconnectAttempts = 5;
     this.userId = null;
     this.onNotificationCallback = null;
-    this.sessionId = null; // Session ID for seat selection
   }
 
   connect(userId, onNotification) {
@@ -208,42 +207,6 @@ class WebSocketService {
       this.subscriptions.delete(key);
       console.log(`[WebSocket] Unsubscribed from seats for showtime ${showtimeId}`);
     }
-  }
-
-  sendSeatSelection(showtimeId, seatId, action) {
-    if (!this.client || !this.isConnected) {
-      console.error('WebSocket not connected, cannot send seat selection');
-      return;
-    }
-
-    const message = {
-      showtimeId: showtimeId,
-      seatId: seatId,
-      action: action, // "SELECT" or "DESELECT"
-      sessionId: this.generateSessionId() // Generate a unique session ID
-    };
-
-    this.client.publish({
-      destination: '/app/seat/select',
-      body: JSON.stringify(message)
-    });
-
-    console.log(`[WebSocket] Sent seat selection: ${action} seat ${seatId} for showtime ${showtimeId}`);
-  }
-
-  generateSessionId() {
-    // Generate a simple session ID and store it
-    if (!this.sessionId) {
-      this.sessionId = `session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    }
-    return this.sessionId;
-  }
-  
-  getSessionId() {
-    if (!this.sessionId) {
-      this.generateSessionId();
-    }
-    return this.sessionId;
   }
 
   // Connect without userId (for public seat selection)

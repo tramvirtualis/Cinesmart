@@ -7,7 +7,7 @@ import PaymentMethodSelector from '../components/PaymentMethodSelector.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import { customerVoucherService } from '../services/customerVoucherService.js';
 import { paymentService } from '../services/paymentService.js';
-import { websocketService } from '../services/websocketService';
+import { seatHoldService } from '../services/seatHoldService';
 import { walletService, walletPinService } from '../services/walletService.js';
 
 // Get saved vouchers from localStorage
@@ -164,20 +164,11 @@ export default function Checkout() {
 
   // Cleanup effect: Release seats if leaving page without paying
   useEffect(() => {
-    // Connect WebSocket if needed (to ensure we can send DESELECT)
-    if (bookingData?.showtimeId && !websocketService.getConnectionStatus()) {
-      websocketService.connectForSeats();
-    }
-
     return () => {
       // If NOT redirecting to payment gateway AND we have booked seats
       if (!isRedirectingToPayment.current && bookingData?.seats && bookingData.showtimeId) {
-
-        // Send DESELECT for each seat
         bookingData.seats.forEach(seatId => {
-          if (websocketService.getConnectionStatus()) {
-            websocketService.sendSeatSelection(bookingData.showtimeId, seatId, 'DESELECT');
-          }
+          seatHoldService.release(bookingData.showtimeId, seatId);
         });
       }
     };
