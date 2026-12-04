@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f5f5f5;
+        }
+        .email-container {
+            max-width: 600px;
+            margin: 0 auto;
+            background-color: #ffffff;
+        }
+        .header {
+            background: linear-gradient(135deg, #e83b41 0%, #c92e33 100%);
+            padding: 30px 24px;
+            text-align: center;
+            color: #ffffff;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 32px;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+        .header p {
+            margin: 0;
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        .content {
+            padding: 24px;
+        }
+        .ticket-section {
+            margin-bottom: 30px;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .movie-info {
+            background-color: #2a2a2a;
+            padding: 20px;
+            text-align: center;
+            color: #ffffff;
+        }
+        .movie-title {
+            font-size: 24px;
+            font-weight: 800;
+            margin: 0 0 8px 0;
+            color: #ffffff;
+        }
+        .cinema-name {
+            font-size: 14px;
+            color: #cccccc;
+            margin: 0;
+        }
+        .ticket-details {
+            padding: 20px;
+            background-color: #fafafa;
+        }
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .detail-item {
+            font-size: 13px;
+        }
+        .detail-label {
+            color: #555;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .detail-value {
+            color: #000;
+            font-weight: 700;
+            font-size: 16px;
+        }
+        .detail-value.price {
+            color: #e83b41;
+            font-size: 20px;
+            font-weight: 800;
+        }
+        .qr-section {
+            text-align: center;
+            padding: 20px;
+            background-color: #fff;
+            border-top: 2px dashed #ddd;
+        }
+        .qr-code {
+            display: inline-block;
+            padding: 16px;
+            background-color: #fff;
+            border-radius: 8px;
+            border: 1px solid #eee;
+        }
+        .qr-code img {
+            width: 200px;
+            height: 200px;
+            display: block;
+        }
+        .qr-label {
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+        .booking-id {
+            font-size: 12px;
+            color: #555;
+            margin-top: 12px;
+            font-weight: 500;
+        }
+        .footer {
+            padding: 16px 24px;
+            background-color: #f5f5f5;
+            border-radius: 0 0 12px 12px;
+            font-size: 13px;
+            color: #333;
+            text-align: center;
+        }
+        .footer-info {
+            margin-bottom: 4px;
+        }
+        .footer-note {
+            margin-top: 8px;
+            font-size: 12px;
+            color: #555;
+        }
+        .order-info {
+            background-color: #f9f9f9;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            color: #333;
+        }
+        .order-info-item {
+            margin-bottom: 8px;
+        }
+        .order-info-item:last-child {
+            margin-bottom: 0;
+        }
+        .food-section {
+            margin-top: 20px;
+            padding: 20px;
+            background-color: #fefef2;
+            border-radius: 8px;
+            border-left: 4px solid #fbbf24;
+        }
+        .section-title {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 16px;
+            color: #333;
+            font-weight: 700;
+        }
+        .food-item {
+            background-color: #ffffff;
+            padding: 12px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            border-left: 3px solid #fbbf24;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        .food-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 4px;
+        }
+        .food-details {
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="email-container">
+        <div class="header">
+            <h1>{{heading}}</h1>
+            <p>Cinesmart Cinema</p>
+        </div>
+        <div class="content">
+            <div class="order-info">
+                <div class="order-info-item"><strong>Mã đơn hàng:</strong> #{{orderId}}</div>
+                <div class="order-info-item"><strong>Ngày đặt:</strong> {{orderDateTime}}</div>
+                <div class="order-info-item"><strong>Tổng tiền:</strong> {{totalAmount}}</div>
+            </div>
+{{tickets}}
+{{food}}
+        </div>
+    </div>
+</body>
+</html>
