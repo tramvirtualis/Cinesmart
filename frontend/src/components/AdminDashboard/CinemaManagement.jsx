@@ -1,15 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useEnums } from '../../hooks/useEnums';
 import { enumService } from '../../services/enumService';
-import {
-  generateSeats,
-  computeUserExtraEmptyFromRoom,
-  countSeatsInGrid,
-  filterEmptyCellsForDimensions,
-  getSeatsForRow,
-} from './utils';
 import cinemaComplexService from '../../services/cinemaComplexService';
 import ConfirmDeleteModal from '../Common/ConfirmDeleteModal';
+import CinemaNotification from './cinemas/CinemaNotification.jsx';
+import CinemaList from './cinemas/CinemaList.jsx';
+import CinemaSeatLayoutModal from './cinemas/CinemaSeatLayoutModal.jsx';
+import CinemaFormModal from './cinemas/CinemaFormModal.jsx';
+import CinemaRoomFormModal from './cinemas/CinemaRoomFormModal.jsx';
+import useCinemaSeatEditor from './cinemas/useCinemaSeatEditor.jsx';
+import useCinemaRoomActions from './cinemas/useCinemaRoomActions';
+import useCinemaActions from './cinemas/useCinemaActions';
 
 const PROVINCES = [
   'Hồ Chí Minh', 'Hà Nội', 'Đà Nẵng', 'Cần Thơ', 'Hải Phòng', 'An Giang', 'Bà Rịa - Vũng Tàu',
@@ -24,7 +25,7 @@ const PROVINCES = [
 ];
 
 // Cinema Management Component
-function CinemaManagement({ cinemas: initialCinemasList, onCinemasChange }) {
+function CinemaManagement({ onCinemasChange }) {
   const { enums } = useEnums();
   const [cinemas, setCinemas] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -38,7 +39,6 @@ function CinemaManagement({ cinemas: initialCinemasList, onCinemasChange }) {
   const [showRoomModal, setShowRoomModal] = useState(false);
   const [editingCinema, setEditingCinema] = useState(null);
   const [editingRoom, setEditingRoom] = useState(null);
-  const [selectedSeatType, setSelectedSeatType] = useState('NORMAL');
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [cinemaFormData, setCinemaFormData] = useState({
     name: '',
@@ -98,7 +98,7 @@ function CinemaManagement({ cinemas: initialCinemasList, onCinemasChange }) {
         } else {
           showNotification(result.error || 'Không thể tải danh sách cụm rạp', 'error');
         }
-      } catch (error) {
+      } catch {
         showNotification('Có lỗi xảy ra khi tải danh sách cụm rạp', 'error');
       } finally {
         setLoading(false);
@@ -122,224 +122,33 @@ function CinemaManagement({ cinemas: initialCinemasList, onCinemasChange }) {
     }, 3000);
   };
 
-  // Handle cinema operations
-  const handleAddCinema = () => {
-    setEditingCinema(null);
-    setCinemaFormData({ name: '', addressDescription: '', addressProvince: 'Hồ Chí Minh' });
-    setShowCinemaModal(true);
-  };
-
-  const handleEditCinema = async (cinema) => {
-    try {
-      // Load full cinema data from API
-      const result = await cinemaComplexService.getCinemaComplexById(cinema.complexId);
-      if (result.success) {
-        const cinemaData = result.data;
-        setEditingCinema(cinema);
-        setCinemaFormData({
-          name: cinemaData.name,
-          addressDescription: cinemaData.addressDescription || '',
-          addressProvince: cinemaData.addressProvince || 'Hồ Chí Minh'
-        });
-        setShowCinemaModal(true);
-      } else {
-        showNotification(result.error || 'Không thể tải thông tin cụm rạp', 'error');
-      }
-    } catch (error) {
-      showNotification('Có lỗi xảy ra khi tải thông tin cụm rạp', 'error');
+  const {
+    handleAddCinema,
+    handleEditCinema,
+    handleSaveCinema,
+    handleDeleteCinema,
+    confirmDeleteCinema,
+  } = useCinemaActions({ setEditingCinema, setCinemaFormData, setShowCinemaModal, showNotification, cinemaFormData, setLoading, editingCinema, setCinemas, onCinemasChange, cinemas, setDeleteConfirm, deleteConfirm, selectedCinema, setSelectedCinema, setSelectedRoom });
+  const {
+    handleAddRoom,
+    handleEditRoom,
+    handleSaveRoom,
+    handleDeleteRoom,
+    confirmDeleteRoom,
+  } = useCinemaRoomActions({ setEditingRoom, setRoomFormData, setSelectedCinema, setRoomHasBookings, setShowRoomModal, setCheckingBookings, roomFormData, showNotification, editingRoom, selectedCinema, loading, setLoading, roomHasBookings, cinemas, setCinemas, onCinemasChange, selectedRoom, setSelectedRoom, setDeleteConfirm, deleteConfirm });
+  const confirmDelete = async () => {
+    if (deleteConfirm?.type === 'cinema') {
+      await confirmDeleteCinema();
+    } else if (deleteConfirm?.type === 'room') {
+      await confirmDeleteRoom();
     }
   };
 
-  const handleSaveCinema = async () => {
-    if (!cinemaFormData.name || !cinemaFormData.addressDescription || !cinemaFormData.addressProvince) {
-      showNotification('Vui lòng điền đầy đủ thông tin', 'error');
-      return;
-    }
+  const SEAT_TYPE_CYCLE = ['NORMAL', 'VIP', 'COUPLE'];
 
-    setLoading(true);
-    try {
-      const cinemaComplexData = {
-        name: cinemaFormData.name.trim(),
-        addressDescription: cinemaFormData.addressDescription.trim(),
-        addressProvince: cinemaFormData.addressProvince
-      };
-
-      if (editingCinema) {
-        // Update existing cinema
-        const result = await cinemaComplexService.updateCinemaComplex(editingCinema.complexId, cinemaComplexData);
-        
-        if (result.success) {
-          // Reload cinemas from API with rooms
-          const loadResult = await cinemaComplexService.getAllCinemaComplexes();
-          if (loadResult.success) {
-            // Map backend data to frontend format
-            let mappedCinemas = loadResult.data.map(item => ({
-              complexId: item.complexId,
-              name: item.name,
-              address: item.fullAddress || `${item.addressDescription}, ${item.addressProvince}`,
-              rooms: [] // Rooms will be loaded separately
-            }));
-            
-            // Load rooms for each cinema complex
-            const { default: cinemaRoomService } = await import('../../services/cinemaRoomService');
-            const roomsPromises = mappedCinemas.map(async (cinema) => {
-              try {
-                const roomsResult = await cinemaRoomService.getRoomsByComplexId(cinema.complexId);
-                if (roomsResult.success && roomsResult.data) {
-                  return {
-                    ...cinema,
-                    rooms: roomsResult.data.map(room => cinemaRoomService.mapRoomFromBackend(room))
-                  };
-                }
-                return cinema;
-              } catch (error) {
-                console.error(`Error loading rooms for cinema ${cinema.complexId}:`, error);
-                return cinema;
-              }
-            });
-            
-            mappedCinemas = await Promise.all(roomsPromises);
-            
-            setCinemas(mappedCinemas);
-            if (onCinemasChange) {
-              onCinemasChange(mappedCinemas);
-            }
-          }
-          showNotification('Cập nhật cụm rạp thành công', 'success');
-          setShowCinemaModal(false);
-          setEditingCinema(null);
-        } else {
-          showNotification(result.error || 'Cập nhật cụm rạp thất bại', 'error');
-        }
-      } else {
-        // Create new cinema
-        const result = await cinemaComplexService.createCinemaComplex(cinemaComplexData);
-        
-        if (result.success) {
-          // Reload cinemas from API with rooms
-          const loadResult = await cinemaComplexService.getAllCinemaComplexes();
-          if (loadResult.success) {
-            // Map backend data to frontend format
-            let mappedCinemas = loadResult.data.map(item => ({
-              complexId: item.complexId,
-              name: item.name,
-              address: item.fullAddress || `${item.addressDescription}, ${item.addressProvince}`,
-              rooms: [] // Rooms will be loaded separately
-            }));
-            
-            // Load rooms for each cinema complex
-            const { default: cinemaRoomService } = await import('../../services/cinemaRoomService');
-            const roomsPromises = mappedCinemas.map(async (cinema) => {
-              try {
-                const roomsResult = await cinemaRoomService.getRoomsByComplexId(cinema.complexId);
-                if (roomsResult.success && roomsResult.data) {
-                  return {
-                    ...cinema,
-                    rooms: roomsResult.data.map(room => cinemaRoomService.mapRoomFromBackend(room))
-                  };
-                }
-                return cinema;
-              } catch (error) {
-                console.error(`Error loading rooms for cinema ${cinema.complexId}:`, error);
-                return cinema;
-              }
-            });
-            
-            mappedCinemas = await Promise.all(roomsPromises);
-            
-            setCinemas(mappedCinemas);
-            if (onCinemasChange) {
-              onCinemasChange(mappedCinemas);
-            }
-          }
-          showNotification('Thêm cụm rạp thành công', 'success');
-          setShowCinemaModal(false);
-          setEditingCinema(null);
-        } else {
-          showNotification(result.error || 'Thêm cụm rạp thất bại', 'error');
-        }
-      }
-    } catch (error) {
-      showNotification('Có lỗi xảy ra khi lưu cụm rạp', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDeleteCinema = (complexId) => {
-    const cinema = cinemas.find(c => c.complexId === complexId);
-    setDeleteConfirm({ 
-      type: 'cinema', 
-      id: complexId, 
-      name: cinema?.name || 'cụm rạp này',
-      cinema: cinema
-    });
-  };
-
-  const confirmDeleteCinema = async () => {
-    if (!deleteConfirm || deleteConfirm.type !== 'cinema') return;
-
-    setLoading(true);
-    const complexId = deleteConfirm.id;
-    try {
-      const result = await cinemaComplexService.deleteCinemaComplex(complexId);
-      
-      if (result.success) {
-        // Reload cinemas from API with rooms
-        const loadResult = await cinemaComplexService.getAllCinemaComplexes();
-        if (loadResult.success) {
-          // Map backend data to frontend format
-          let mappedCinemas = loadResult.data.map(item => ({
-            complexId: item.complexId,
-            name: item.name,
-            address: item.fullAddress || `${item.addressDescription}, ${item.addressProvince}`,
-            rooms: [] // Rooms will be loaded separately
-          }));
-          
-          // Load rooms for each cinema complex
-          const { default: cinemaRoomService } = await import('../../services/cinemaRoomService');
-          const roomsPromises = mappedCinemas.map(async (cinema) => {
-            try {
-              const roomsResult = await cinemaRoomService.getRoomsByComplexId(cinema.complexId);
-              if (roomsResult.success && roomsResult.data) {
-                return {
-                  ...cinema,
-                  rooms: roomsResult.data.map(room => cinemaRoomService.mapRoomFromBackend(room))
-                };
-              }
-              return cinema;
-            } catch (error) {
-              console.error(`Error loading rooms for cinema ${cinema.complexId}:`, error);
-              return cinema;
-            }
-          });
-          
-          mappedCinemas = await Promise.all(roomsPromises);
-          
-          setCinemas(mappedCinemas);
-          if (onCinemasChange) {
-            onCinemasChange(mappedCinemas);
-          }
-        }
-        
-        if (selectedCinema?.complexId === complexId) {
-          setSelectedCinema(null);
-          setSelectedRoom(null);
-        }
-        setDeleteConfirm(null);
-        showNotification('Xóa cụm rạp thành công', 'success');
-      } else {
-        setDeleteConfirm(null); // Đóng modal khi xóa thất bại
-        showNotification(result.error || 'Xóa cụm rạp thất bại', 'error');
-      }
-    } catch (error) {
-      setDeleteConfirm(null); // Đóng modal khi có lỗi
-      showNotification(error.message || 'Có lỗi xảy ra khi xóa cụm rạp', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const {
+    renderSeatLayout,
+  } = useCinemaSeatEditor({ cinemas, setCinemas, setSelectedRoom, selectedCinema, selectedRoom, SEAT_TYPE_CYCLE, showNotification });
   // Show loading state
   if (loading && cinemas.length === 0) {
     return (
@@ -366,436 +175,12 @@ function CinemaManagement({ cinemas: initialCinemasList, onCinemasChange }) {
     );
   }
 
-  // Handle room operations
-  const handleAddRoom = (cinema) => {
-    setEditingRoom(null);
-    setRoomFormData({ roomName: '', roomType: '2D', hasPanorama: false, rows: 10, cols: 12, emptyCells: [] });
-    setSelectedCinema(cinema);
-    setRoomHasBookings(false);
-    setShowRoomModal(true);
-  };
-
-  const handleEditRoom = async (cinema, room) => {
-    setEditingRoom(room);
-    setSelectedCinema(cinema);
-    setRoomFormData({
-      roomName: room.roomName,
-      roomType: room.roomType,
-      hasPanorama: room.hasPanorama || false,
-      rows: room.rows,
-      cols: room.cols,
-      emptyCells: computeUserExtraEmptyFromRoom(room),
-    });
-    
-    // Kiểm tra xem phòng có đặt chỗ không
-    setCheckingBookings(true);
-    try {
-      const { default: cinemaRoomService } = await import('../../services/cinemaRoomService');
-      const result = await cinemaRoomService.checkRoomHasBookings(room.roomId);
-      if (result.success) {
-        setRoomHasBookings(result.hasBookings);
-      } else {
-        setRoomHasBookings(false);
-      }
-    } catch (error) {
-      console.error('Error checking bookings:', error);
-      setRoomHasBookings(false);
-    } finally {
-      setCheckingBookings(false);
-    }
-    
-    setShowRoomModal(true);
-  };
-
-  const handleSaveRoom = async (e) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-
-    if (!roomFormData.roomName || !roomFormData.rows || !roomFormData.cols) {
-      showNotification('Vui lòng điền đầy đủ thông tin', 'error');
-      return;
-    }
-
-    const rowsN = Number(roomFormData.rows);
-    const colsN = Number(roomFormData.cols);
-    const hasAtLeastOneSeat = editingRoom
-      ? countSeatsInGrid(rowsN, colsN, roomFormData.emptyCells) >= 1
-      : rowsN >= 1 && colsN >= 1 && rowsN * colsN >= 1;
-    if (!hasAtLeastOneSeat) {
-      showNotification(
-        editingRoom
-          ? 'Phòng cần ít nhất một ghế — tăng số hàng/cột'
-          : 'Số hàng và số cột phải ≥ 1',
-        'error'
-      );
-      return;
-    }
-
-    if (!selectedCinema) {
-      showNotification('Vui lòng chọn cụm rạp', 'error');
-      return;
-    }
-
-    // Prevent multiple calls
-    if (loading) {
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const { default: cinemaRoomService } = await import('../../services/cinemaRoomService');
-      
-      const dimensionsChanged = editingRoom
-        && (rowsN !== editingRoom.rows || colsN !== editingRoom.cols);
-      const lockedByBookings = Boolean(editingRoom && roomHasBookings);
-      const roomData = {
-        roomName: roomFormData.roomName.trim(),
-        roomType: lockedByBookings ? editingRoom.roomType : roomFormData.roomType,
-        hasPanorama: Boolean(roomFormData.hasPanorama),
-        cinemaComplexId: selectedCinema.complexId,
-        rows: lockedByBookings ? editingRoom.rows : rowsN,
-        cols: lockedByBookings ? editingRoom.cols : colsN,
-        emptyCells: [],
-        resetLayout: Boolean(editingRoom && dimensionsChanged && !lockedByBookings),
-      };
-
-      if (editingRoom) {
-        // Update existing room
-        const result = await cinemaRoomService.updateCinemaRoom(editingRoom.roomId, roomData);
-        
-        if (result.success) {
-          // Reload rooms from API
-          const roomsResult = await cinemaRoomService.getRoomsByComplexId(selectedCinema.complexId);
-          if (roomsResult.success) {
-            const mappedRooms = roomsResult.data.map(room => cinemaRoomService.mapRoomFromBackend(room));
-            
-            const cinemaIndex = cinemas.findIndex(c => c.complexId === selectedCinema.complexId);
-            if (cinemaIndex !== -1) {
-              const updatedCinemas = [...cinemas];
-              updatedCinemas[cinemaIndex] = {
-                ...updatedCinemas[cinemaIndex],
-                rooms: mappedRooms
-              };
-              setCinemas(updatedCinemas);
-              if (onCinemasChange) {
-                onCinemasChange(updatedCinemas);
-              }
-              if (dimensionsChanged) {
-                const refreshedRoom = mappedRooms.find(r => r.roomId === editingRoom.roomId);
-                if (refreshedRoom && selectedRoom?.roomId === editingRoom.roomId) {
-                  setSelectedRoom(refreshedRoom);
-                }
-              }
-            }
-          }
-          showNotification('Cập nhật phòng chiếu thành công', 'success');
-          setShowRoomModal(false);
-          setEditingRoom(null);
-        } else {
-          showNotification(result.error || 'Cập nhật phòng chiếu thất bại', 'error');
-        }
-      } else {
-        // Create new room
-        const result = await cinemaRoomService.createCinemaRoom(roomData);
-        
-        if (result.success) {
-          // Reload rooms from API
-          const roomsResult = await cinemaRoomService.getRoomsByComplexId(selectedCinema.complexId);
-          if (roomsResult.success) {
-            const mappedRooms = roomsResult.data.map(room => cinemaRoomService.mapRoomFromBackend(room));
-            
-            const cinemaIndex = cinemas.findIndex(c => c.complexId === selectedCinema.complexId);
-            if (cinemaIndex !== -1) {
-              const updatedCinemas = [...cinemas];
-              updatedCinemas[cinemaIndex] = {
-                ...updatedCinemas[cinemaIndex],
-                rooms: mappedRooms
-              };
-              setCinemas(updatedCinemas);
-              if (onCinemasChange) {
-                onCinemasChange(updatedCinemas);
-              }
-            }
-          }
-          showNotification('Tạo phòng chiếu thành công', 'success');
-          setShowRoomModal(false);
-          setEditingRoom(null);
-        } else {
-          showNotification(result.error || 'Tạo phòng chiếu thất bại', 'error');
-        }
-      }
-    } catch (error) {
-      showNotification('Có lỗi xảy ra khi lưu phòng chiếu', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDeleteRoom = (cinema, roomId) => {
-    const room = cinema.rooms.find(r => r.roomId === roomId);
-    setDeleteConfirm({ 
-      type: 'room', 
-      id: roomId, 
-      name: room?.roomName || 'phòng chiếu này',
-      cinema: cinema
-    });
-  };
-
-  const confirmDeleteRoom = async () => {
-    if (!deleteConfirm || deleteConfirm.type !== 'room') return;
-
-    setLoading(true);
-    const roomId = deleteConfirm.id;
-    const cinema = deleteConfirm.cinema;
-    try {
-      const { default: cinemaRoomService } = await import('../../services/cinemaRoomService');
-      const result = await cinemaRoomService.deleteCinemaRoom(roomId);
-      
-      if (result.success) {
-        // Reload rooms from API
-        const roomsResult = await cinemaRoomService.getRoomsByComplexId(cinema.complexId);
-        if (roomsResult.success) {
-          const mappedRooms = roomsResult.data.map(room => cinemaRoomService.mapRoomFromBackend(room));
-          
-          const cinemaIndex = cinemas.findIndex(c => c.complexId === cinema.complexId);
-          if (cinemaIndex !== -1) {
-            const updatedCinemas = [...cinemas];
-            updatedCinemas[cinemaIndex] = {
-              ...updatedCinemas[cinemaIndex],
-              rooms: mappedRooms
-            };
-            setCinemas(updatedCinemas);
-            if (onCinemasChange) {
-              onCinemasChange(updatedCinemas);
-            }
-          }
-        }
-        
-        if (selectedRoom?.roomId === roomId) {
-          setSelectedRoom(null);
-        }
-        setDeleteConfirm(null);
-        showNotification('Xóa phòng chiếu thành công', 'success');
-      } else {
-        setDeleteConfirm(null); // Đóng modal khi xóa thất bại
-        showNotification(result.error || 'Xóa phòng chiếu thất bại', 'error');
-      }
-    } catch (error) {
-      setDeleteConfirm(null); // Đóng modal khi có lỗi
-      showNotification(error.message || 'Có lỗi xảy ra khi xóa phòng chiếu', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (deleteConfirm?.type === 'cinema') {
-      await confirmDeleteCinema();
-    } else if (deleteConfirm?.type === 'room') {
-      await confirmDeleteRoom();
-    }
-  };
-
-  const SEAT_TYPE_CYCLE = ['NORMAL', 'VIP', 'COUPLE'];
-
-  const patchRoomInState = (cinemaIndex, roomIndex, nextRoom) => {
-    const updatedCinemas = [...cinemas];
-    const updatedCinema = { ...updatedCinemas[cinemaIndex] };
-    const updatedRooms = [...updatedCinema.rooms];
-    updatedRooms[roomIndex] = nextRoom;
-    updatedCinema.rooms = updatedRooms;
-    updatedCinemas[cinemaIndex] = updatedCinema;
-    setCinemas(updatedCinemas);
-    setSelectedRoom(nextRoom);
-  };
-
-  const handleSeatClick = async (seatId) => {
-    if (!selectedCinema || !selectedRoom) return;
-    const cinemaIndex = cinemas.findIndex(c => c.complexId === selectedCinema.complexId);
-    if (cinemaIndex === -1) return;
-    const roomIndex = cinemas[cinemaIndex].rooms.findIndex(r => r.roomId === selectedRoom.roomId);
-    if (roomIndex === -1) return;
-    const room = cinemas[cinemaIndex].rooms[roomIndex];
-    const currentSeat = room.seats.find(s => s.seatId === seatId);
-    if (!currentSeat || !currentSeat.seatId) return;
-
-    const { default: cinemaRoomService } = await import('../../services/cinemaRoomService');
-
-    const idx = SEAT_TYPE_CYCLE.indexOf(currentSeat.type);
-    const nextType =
-      idx >= 0
-        ? SEAT_TYPE_CYCLE[(idx + 1) % SEAT_TYPE_CYCLE.length]
-        : 'VIP';
-    patchRoomInState(cinemaIndex, roomIndex, {
-      ...room,
-      seats: room.seats.map(s => (s.seatId === seatId ? { ...s, type: nextType } : s)),
-    });
-
-    try {
-      const result = await cinemaRoomService.updateSeatType(seatId, nextType);
-      if (!result.success) {
-        patchRoomInState(cinemaIndex, roomIndex, {
-          ...room,
-          seats: room.seats.map(s => (s.seatId === seatId ? { ...currentSeat } : s)),
-        });
-        showNotification(result.error || 'Không thể cập nhật loại ghế', 'error');
-      }
-    } catch (error) {
-      patchRoomInState(cinemaIndex, roomIndex, {
-        ...room,
-        seats: room.seats.map(s => (s.seatId === seatId ? { ...currentSeat } : s)),
-      });
-      showNotification('Có lỗi xảy ra khi cập nhật loại ghế', 'error');
-    }
-  };
-
-  // Get seat color based on type
-  const getSeatColor = (type) => {
-    const colorMap = {
-      'NORMAL': '#4a90e2',
-      'VIP': '#ffd159',
-      'COUPLE': '#e83b41'
-    };
-    return colorMap[type] || '#4a90e2';
-  };
-
-  // Render seat layout
-  const renderSeatLayout = (room) => {
-    if (!room || !room.rows || !room.cols) return null;
-
-    const rows = [];
-    for (let i = 0; i < room.rows; i++) {
-      rows.push(String.fromCharCode(65 + i));
-    }
-
-    return (
-      <div className="seat-layout">
-        <div className="seat-layout__screen">
-          <div className="seat-layout__screen-label">🎬 Màn hình 🎬</div>
-        </div>
-
-        <div className="seat-layout__grid">
-          {rows.map(rowChar => (
-            <div key={rowChar} className="seat-layout__row">
-              <div className="seat-layout__row-label" style={{
-                minWidth: '32px',
-                textAlign: 'center',
-                color: '#fff',
-                fontWeight: 600,
-                fontSize: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginRight: '12px'
-              }}>
-                {rowChar}
-              </div>
-              <div className="seat-layout__seats">
-                {getSeatsForRow(room, rowChar).map((seat) => {
-                  const nextHint = seat.type === 'COUPLE'
-                    ? ' — Click: thành Thường'
-                    : seat.type === 'VIP'
-                      ? ' — Click: thành Đôi'
-                      : ' — Click: thành VIP';
-                  return (
-                    <button
-                      key={seat.seatId}
-                      type="button"
-                      className="seat-button"
-                      style={{
-                        backgroundColor: getSeatColor(seat.type),
-                        borderColor: getSeatColor(seat.type),
-                        width: '44px',
-                        minWidth: '44px',
-                        height: '44px',
-                      }}
-                      onClick={() => handleSeatClick(seat.seatId)}
-                      title={`${seat.row}${seat.column} — ${seat.type === 'NORMAL' ? 'Thường' : seat.type === 'VIP' ? 'VIP' : 'Đôi'}${nextHint}`}
-                    >
-                      <span className="seat-button__number">{seat.column}</span>
-                      {seat.type !== 'NORMAL' && (
-                        <span className="seat-button__type">
-                          {seat.type === 'COUPLE' ? '💑' : seat.type === 'VIP' ? '⭐' : ''}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-        
-        <div className="seat-layout__legend">
-          <div className="seat-legend">
-            <div className="seat-legend__item">
-              <div className="seat-legend__color" style={{ backgroundColor: getSeatColor('NORMAL') }}></div>
-              <span>Thường → VIP → Đôi → Thường</span>
-            </div>
-            <div className="seat-legend__item">
-              <div className="seat-legend__color" style={{ backgroundColor: getSeatColor('VIP') }}>⭐</div>
-              <span>VIP</span>
-            </div>
-            <div className="seat-legend__item">
-              <div className="seat-legend__color" style={{ backgroundColor: getSeatColor('COUPLE'), width: '48px' }}>💑</div>
-              <span>Đôi</span>
-            </div>
-          </div>
-        </div>
-    </div>
-    );
-  };
-
   return (
     <>
       {/* Notification Toast */}
-      {notification && (
-        <div style={{
-          position: 'fixed',
-          top: '20px',
-          right: '20px',
-          zIndex: 10000,
-          padding: '16px 20px',
-          borderRadius: '12px',
-          background: notification.type === 'success' 
-            ? 'rgba(76, 175, 80, 0.95)' 
-            : 'rgba(244, 67, 54, 0.95)',
-          color: '#fff',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.3)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-          minWidth: '300px',
-          maxWidth: '500px',
-          animation: 'slideInRight 0.3s ease-out',
-          border: `1px solid ${notification.type === 'success' ? 'rgba(76, 175, 80, 1)' : 'rgba(244, 67, 54, 1)'}`
-        }}>
-          <div style={{
-            width: '24px',
-            height: '24px',
-            borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.2)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0
-          }}>
-            {notification.type === 'success' ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                <polyline points="20 6 9 17 4 12"/>
-              </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                <line x1="18" y1="6" x2="6" y2="18"/>
-                <line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
-            )}
-          </div>
-          <span>{notification.message}</span>
-        </div>
-      )}
+      <CinemaNotification
+        notification={notification}
+      />
     <div className="cinema-management">
       <div className="cinema-management__header">
         <button className="btn btn--primary" onClick={handleAddCinema}>
@@ -807,370 +192,49 @@ function CinemaManagement({ cinemas: initialCinemasList, onCinemasChange }) {
         </button>
       </div>
 
-      <div className="cinema-management__content">
-        {cinemas.length === 0 ? (
-          <div className="cinema-empty-state">
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-              <circle cx="12" cy="10" r="3"/>
-            </svg>
-            <p>Chưa có rạp nào. Nhấn "Thêm rạp mới" để bắt đầu.</p>
-          </div>
-        ) : (
-          <div className="cinema-list">
-            {cinemas.map(cinema => (
-            <div key={cinema.complexId} className="cinema-card">
-              <div className="cinema-card__header">
-                <div className="cinema-card__info">
-                  <h3 className="cinema-card__name">{cinema.name}</h3>
-                  <p className="cinema-card__address">{cinema.address}</p>
-                  <span className="cinema-card__rooms-count">{cinema.rooms.length} phòng chiếu</span>
-                </div>
-                <div className="cinema-card__actions">
-                  <button
-                    className="cinema-action-btn"
-                    onClick={() => handleEditCinema(cinema)}
-                    title="Chỉnh sửa"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                    </svg>
-                  </button>
-                  <button
-                    className="cinema-action-btn cinema-action-btn--delete"
-                    onClick={() => handleDeleteCinema(cinema.complexId)}
-                    title="Xóa"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polyline points="3 6 5 6 21 6"/>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                    </svg>
-                  </button>
-                  <button
-                    className="btn btn--ghost btn--small"
-                    onClick={() => handleAddRoom(cinema)}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <line x1="12" y1="5" x2="12" y2="19"/>
-                      <line x1="5" y1="12" x2="19" y2="12"/>
-                    </svg>
-                    Thêm phòng
-                  </button>
-                </div>
-              </div>
-
-              <div className="cinema-card__rooms">
-                {cinema.rooms.length === 0 ? (
-                  <p className="cinema-empty">Chưa có phòng chiếu. Nhấn "Thêm phòng" để tạo mới.</p>
-                ) : (
-                  cinema.rooms.map(room => (
-                    <div key={room.roomId} className="room-card">
-                      <div className="room-card__header">
-                        <div className="room-card__info">
-                          <h4 className="room-card__name">{room.roomName}</h4>
-                          <span className="room-card__type">{room.roomType}</span>
-                          <span className="room-card__size">{room.rows} hàng × {room.cols} cột</span>
-                        </div>
-                        <div className="room-card__actions">
-                          <button
-                            className="cinema-action-btn"
-                            onClick={() => {
-                              setSelectedRoom(room);
-                              setSelectedCinema(cinema);
-                            }}
-                            title="Xem layout ghế"
-                          >
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <rect x="3" y="3" width="18" height="18" rx="2"/>
-                              <path d="M9 9h6v6H9z"/>
-                            </svg>
-                          </button>
-                          <button
-                            className="cinema-action-btn"
-                            onClick={() => handleEditRoom(cinema, room)}
-                            title="Chỉnh sửa"
-                          >
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                            </svg>
-                          </button>
-                          <button
-                            className="cinema-action-btn cinema-action-btn--delete"
-                            onClick={() => handleDeleteRoom(cinema, room.roomId)}
-                            title="Xóa"
-                          >
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <polyline points="3 6 5 6 21 6"/>
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <CinemaList
+        cinemas={cinemas}
+        handleEditCinema={handleEditCinema}
+        handleDeleteCinema={handleDeleteCinema}
+        handleAddRoom={handleAddRoom}
+        setSelectedRoom={setSelectedRoom}
+        setSelectedCinema={setSelectedCinema}
+        handleEditRoom={handleEditRoom}
+        handleDeleteRoom={handleDeleteRoom}
+      />
 
       {/* Seat Layout Modal */}
-      {selectedRoom && (
-        <div className="seat-layout-modal-overlay" onClick={() => setSelectedRoom(null)}>
-          <div className="seat-layout-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="seat-layout-modal__header">
-              <h2>{selectedRoom.roomName} - {selectedCinema?.name}</h2>
-              <button className="seat-layout-modal__close" onClick={() => setSelectedRoom(null)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18"/>
-                  <line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
-              </button>
-            </div>
-            <div className="seat-layout-modal__content">
-              <p className="seat-layout-modal__hint">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10"/>
-                  <path d="M12 16v-4M12 8h.01"/>
-                </svg>
-                Click ghế: Thường → VIP → Đôi → Thường.
-              </p>
-              {renderSeatLayout(selectedRoom)}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '16px', borderTop: '1px solid #2a2729' }}>
-              <button className="btn btn--ghost" onClick={() => setSelectedRoom(null)}>
-                Đóng
-              </button>
-              <button className="btn btn--primary" onClick={() => setSelectedRoom(null)}>
-                Lưu thay đổi
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <CinemaSeatLayoutModal
+        selectedRoom={selectedRoom}
+        setSelectedRoom={setSelectedRoom}
+        selectedCinema={selectedCinema}
+        renderSeatLayout={renderSeatLayout}
+      />
 
       {/* Cinema Modal */}
-      {showCinemaModal && (
-        <div className="movie-modal-overlay" onClick={() => setShowCinemaModal(false)}>
-          <div className="movie-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="movie-modal__header">
-              <h2>{editingCinema ? 'Chỉnh sửa rạp' : 'Thêm rạp mới'}</h2>
-              <button className="movie-modal__close" onClick={() => setShowCinemaModal(false)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18"/>
-                  <line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
-              </button>
-            </div>
-            <div className="movie-modal__content">
-              <div className="movie-form">
-                <div className="movie-form__group">
-                  <label>Tên rạp <span className="required">*</span></label>
-                  <input
-                    type="text"
-                    value={cinemaFormData.name}
-                    onChange={(e) => setCinemaFormData({ ...cinemaFormData, name: e.target.value })}
-                    placeholder="Nhập tên rạp"
-                  />
-                </div>
-              <div className="movie-form__group">
-                <label>Địa chỉ - Mô tả <span className="required">*</span></label>
-                <input
-                  type="text"
-                  value={cinemaFormData.addressDescription}
-                  onChange={(e) => setCinemaFormData({ ...cinemaFormData, addressDescription: e.target.value })}
-                  placeholder="Số nhà, đường, phường/xã, quận/huyện"
-                />
-              </div>
-              <div className="movie-form__group">
-                <label>Tỉnh/Thành phố <span className="required">*</span></label>
-                <select
-                  value={cinemaFormData.addressProvince}
-                  onChange={(e) => setCinemaFormData({ ...cinemaFormData, addressProvince: e.target.value })}
-                >
-                  {PROVINCES.map(p => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
-                </select>
-              </div>
-              </div>
-            </div>
-            <div className="movie-modal__footer">
-              <button className="btn btn--ghost" onClick={() => setShowCinemaModal(false)}>
-                Hủy
-              </button>
-              <button className="btn btn--primary" onClick={handleSaveCinema}>
-                {editingCinema ? 'Cập nhật' : 'Thêm rạp'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <CinemaFormModal
+        showCinemaModal={showCinemaModal}
+        setShowCinemaModal={setShowCinemaModal}
+        editingCinema={editingCinema}
+        cinemaFormData={cinemaFormData}
+        setCinemaFormData={setCinemaFormData}
+        PROVINCES={PROVINCES}
+        handleSaveCinema={handleSaveCinema}
+      />
 
       {/* Room Modal */}
-      {showRoomModal && (
-        <div className="movie-modal-overlay" onClick={() => setShowRoomModal(false)}>
-          <div className="movie-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="movie-modal__header">
-              <h2>{editingRoom ? 'Chỉnh sửa phòng chiếu' : 'Thêm phòng chiếu'}</h2>
-              <button className="movie-modal__close" onClick={() => setShowRoomModal(false)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18"/>
-                  <line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
-              </button>
-            </div>
-            <div className="movie-modal__content">
-              <div className="movie-form">
-                <div className="movie-form__row">
-                  <div className="movie-form__group">
-                    <label>Tên phòng <span className="required">*</span></label>
-                    <input
-                      type="text"
-                      value={roomFormData.roomName}
-                      onChange={(e) => setRoomFormData({ ...roomFormData, roomName: e.target.value })}
-                      placeholder="VD: Phòng 1"
-                      disabled={editingRoom && (roomHasBookings || checkingBookings)}
-                      style={{
-                        opacity: editingRoom && (roomHasBookings || checkingBookings) ? 0.6 : 1,
-                        cursor: editingRoom && (roomHasBookings || checkingBookings) ? 'not-allowed' : 'text'
-                      }}
-                    />
-                  </div>
-                  <div className="movie-form__group">
-                    <label>Loại phòng <span className="required">*</span></label>
-                    <select
-                      value={roomFormData.roomType}
-                      disabled={editingRoom && (roomHasBookings || checkingBookings)}
-                      style={{
-                        opacity: editingRoom && (roomHasBookings || checkingBookings) ? 0.6 : 1,
-                        cursor: editingRoom && (roomHasBookings || checkingBookings) ? 'not-allowed' : 'pointer'
-                      }}
-                      onChange={(e) => {
-                        const newType = e.target.value;
-                        setRoomFormData(prev => ({
-                          ...prev,
-                          roomType: newType,
-                        }));
-                      }}
-                    >
-                      {roomTypes.map(type => (
-                        <option key={type} value={type}>{type}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="movie-form__row">
-                  <div className="movie-form__group">
-                    <label>Mô phỏng 360°</label>
-                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                        <input
-                          type="radio"
-                          name="roomPanorama"
-                          checked={!roomFormData.hasPanorama}
-                          onChange={() => setRoomFormData({ ...roomFormData, hasPanorama: false })}
-                        />
-                        Không
-                      </label>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                        <input
-                          type="radio"
-                          name="roomPanorama"
-                          checked={roomFormData.hasPanorama}
-                          onChange={() => setRoomFormData({ ...roomFormData, hasPanorama: true })}
-                        />
-                        Có
-                      </label>
-                    </div>
-                  </div>
-                </div>
-                <div className="movie-form__row">
-                  <div className="movie-form__group">
-                    <label>Số hàng <span className="required">*</span></label>
-                    <input
-                      type="number"
-                      value={roomFormData.rows}
-                      onChange={(e) => {
-                        const rows = parseInt(e.target.value, 10) || 0;
-                        setRoomFormData(prev => ({
-                          ...prev,
-                          rows,
-                          emptyCells: filterEmptyCellsForDimensions(prev.emptyCells || [], rows, prev.cols),
-                        }));
-                      }}
-                      min="1"
-                      max="26"
-                      disabled={editingRoom && (roomHasBookings || checkingBookings)}
-                      style={{
-                        opacity: editingRoom && (roomHasBookings || checkingBookings) ? 0.6 : 1,
-                        cursor: editingRoom && (roomHasBookings || checkingBookings) ? 'not-allowed' : 'text'
-                      }}
-                    />
-                  </div>
-                  <div className="movie-form__group">
-                    <label>Số cột <span className="required">*</span></label>
-                    <input
-                      type="number"
-                      value={roomFormData.cols}
-                      onChange={(e) => {
-                        const cols = parseInt(e.target.value, 10) || 0;
-                        setRoomFormData(prev => ({
-                          ...prev,
-                          cols,
-                          emptyCells: filterEmptyCellsForDimensions(prev.emptyCells || [], prev.rows, cols),
-                        }));
-                      }}
-                      min="1"
-                      max="30"
-                      disabled={editingRoom && (roomHasBookings || checkingBookings)}
-                      style={{
-                        opacity: editingRoom && (roomHasBookings || checkingBookings) ? 0.6 : 1,
-                        cursor: editingRoom && (roomHasBookings || checkingBookings) ? 'not-allowed' : 'text'
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {editingRoom && (
-                  <div className="movie-form__group">
-                    {checkingBookings ? (
-                      <p className="movie-modal__warning" style={{ color: '#ffd159' }}>
-                        🔄 Đang kiểm tra đặt chỗ...
-                      </p>
-                    ) : roomHasBookings ? (
-                      <p className="movie-modal__warning" style={{ color: '#e83b41' }}>
-                        ⚠️ Phòng chiếu này đã có đặt chỗ. Không thể chỉnh sửa số hàng/cột. Vẫn có thể đổi Panorama 360°.
-                      </p>
-                    ) : (
-                      <p className="movie-modal__warning">
-                        ⚠️ Thay đổi số hàng/cột sẽ xóa toàn bộ ghế hiện tại và tạo lại layout mới.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="movie-modal__footer">
-              <button className="btn btn--ghost" onClick={() => setShowRoomModal(false)}>
-                Hủy
-              </button>
-              <button 
-                type="button"
-                className="btn btn--primary" 
-                onClick={handleSaveRoom}
-                disabled={loading}
-              >
-                {loading ? 'Đang xử lý...' : (editingRoom ? 'Cập nhật' : 'Thêm phòng')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <CinemaRoomFormModal
+        showRoomModal={showRoomModal}
+        setShowRoomModal={setShowRoomModal}
+        editingRoom={editingRoom}
+        roomFormData={roomFormData}
+        setRoomFormData={setRoomFormData}
+        roomHasBookings={roomHasBookings}
+        checkingBookings={checkingBookings}
+        roomTypes={roomTypes}
+        handleSaveRoom={handleSaveRoom}
+        loading={loading}
+      />
 
       {/* Delete Confirmation Modal */}
       <ConfirmDeleteModal

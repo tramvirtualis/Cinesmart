@@ -1,0 +1,39 @@
+            <div class="ticket-section">
+                <div class="movie-info">
+                    <h2 class="movie-title">{{movieTitle}}</h2>
+                    <p class="cinema-name">{{cinema}}</p>
+                </div>
+                <div class="ticket-details">
+                    <div class="details-grid">
+                        <div class="detail-item">
+                            <div class="detail-label">Ngày chiếu</div>
+                            <div class="detail-value">{{date}}</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-label">Giờ chiếu</div>
+                            <div class="detail-value">{{time}}</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-label">Định dạng</div>
+                            <div class="detail-value">{{format}}</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-label">Ghế</div>
+                            <div class="detail-value">{{seats}}</div>
+                        </div>
+                        <div class="detail-item" style="grid-column: 1 / -1;">
+                            <div class="detail-label">Tổng tiền</div>
+                            <div class="detail-value price">{{price}}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="qr-section">
+                    <div class="qr-label">Mã QR Code - Vui lòng quét tại rạp</div>
+                    <div class="qr-code"><img src="cid:{{qrCid}}" alt="QR Code" /></div>
+                    <div class="booking-id">Booking ID: {{bookingId}}</div>
+                </div>
+                <div class="footer">
+                    <div class="footer-info">Ngày đặt: {{orderDate}}</div>
+                    <div class="footer-note">Vui lòng đến rạp trước giờ chiếu 15 phút</div>
+                </div>
+            </div>
