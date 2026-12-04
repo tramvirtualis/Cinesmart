@@ -1,89 +1,36 @@
-# Movie Ticket Booking System
+# Cinesmart — Movie Ticket Booking
 
-Demo video: https://drive.google.com/file/d/1HUvA5wab1BHFEYKJacwm3it-RjKkSUue/
+Website đặt vé xem phim: chọn ghế realtime, thanh toán online, quản lý rạp cho admin/manager.
 
-## 🚀 Features
+- **Live:** https://cinesmart-movie-ticket-booking.vercel.app
+- **Demo video:** https://drive.google.com/file/d/1HUvA5wab1BHFEYKJacwm3it-RjKkSUue/
 
-### User Features
--   **User Authentication**: Secure login and registration using JWT and Google OAuth.
--   **Movie Browsing**: Browse currently showing and upcoming movies.
--   **Seat Selection**: Interactive seat map for choosing seats.
--   **Booking & Payment**: Secure booking process with payment integration (Momo, ZaloPay support implied by codebase).
--   **Ticket Management**: View booking history and QR codes for ticket verification.
--   **Real-time Updates**: WebSocket integration for real-time seat availability.
+## Tính năng
 
-### Admin Features
--   **Dashboard**: Visual analytics using charts (Recharts) for revenue and booking statistics.
--   **Movie Management**: Add, update, and remove movies.
--   **Schedule Management**: Manage showtimes and theaters.
--   **Export Data**: Export booking data to Excel.
--   **Business Rules**: Dynamic pricing and rules using Drools.
+**Khách hàng**
+- Đăng nhập JWT / Google OAuth, xác thực OTP qua email
+- Xem phim, lịch chiếu, rạp; xem ghế 360°
+- Chọn ghế realtime (WebSocket), mua kèm combo bắp nước
+- Thanh toán MoMo, ZaloPay, ví nội bộ (mã PIN); voucher, hạng thành viên
+- Vé QR, lịch sử đặt vé, đánh giá phim, chatbot hỗ trợ (n8n)
 
-## 🛠 Tech Stack
+**Admin / Manager**
+- Dashboard thống kê doanh thu, xuất Excel
+- Quản lý phim, rạp, phòng chiếu, suất chiếu, giá vé, voucher, banner
+- Luật giá và kiểm tra lịch chiếu bằng Drools
 
-### Backend
--   **Framework**: Spring Boot 3.5.7
--   **Language**: Java 17
--   **Database**: MySQL
--   **Security**: Spring Security, JWT
--   **Real-time**: WebSocket (STOMP)
--   **Tools**: Lombok, Maven
--   **Integrations**: 
-    -   Cloudinary (Image Storage)
-    -   Google OAuth
-    -   JavaMail (OTP/Notifications)
-    -   Drools (Business Logic)
-    -   ZXing (QR Code Generation)
+## Công nghệ
 
-### Frontend
--   **Framework**: React 19
--   **Build Tool**: Vite
--   **Styling**: Tailwind CSS
--   **Routing**: React Router DOM
--   **State/API**: Axios
--   **Real-time**: SockJS, STOMP
--   **Visualization**: Recharts
--   **Utilities**: ExcelJS, XLSX, QRCode.react
+| | |
+|---|---|
+| **Backend** | Java 17, Spring Boot, Spring Security + JWT, MySQL, WebSocket (STOMP), Drools, Cloudinary |
+| **Frontend** | React 19, Vite, Tailwind CSS, React Router, Axios, Recharts |
+| **Deploy** | Backend: Render (Docker) · Frontend: Vercel |
 
-## 📋 Prerequisites
-
-Before you begin, ensure you have the following installed:
--   **Java JDK 17** or higher
--   **Node.js** (v18 or higher recommended) and **npm**
--   **MySQL** Server
-
-## 📁 Project Structure
+## Cấu trúc
 
 ```
-backend/    Spring Boot API (Maven, Dockerfile cho Render)
-frontend/   React + Vite (deploy Vercel)
-docs/       Tài liệu bổ sung (n8n tools)
-vercel.json Cấu hình build Vercel từ root repo
+backend/    Spring Boot API
+frontend/   React + Vite
+docs/       Tài liệu n8n tools
 ```
-
-## ⚙️ Installation & Setup
-
-### 1. Backend
-```bash
-cd backend
-cp .env.example .env      # điền DB, JWT, mail, Cloudinary, payment keys...
-./mvnw spring-boot:run
-```
-API chạy tại `http://localhost:8080`. `BackendApplication` tự nạp `backend/.env`; biến môi trường OS cùng tên được ưu tiên.
-
-### 2. Frontend
-```bash
-cd frontend
-cp .env.example .env
-npm install
-npm run dev
-```
-App chạy tại `http://localhost:5173`.
-
-## 🔧 Environment Variables
-
-Danh sách đầy đủ nằm trong:
--   [`backend/.env.example`](backend/.env.example) — DB, JWT, Google OAuth, Gmail SMTP, Cloudinary, ZaloPay, MoMo, n8n, CORS.
--   [`frontend/.env.example`](frontend/.env.example) — `VITE_API_BASE_URL`, `VITE_WS_BASE_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_N8N_WEBHOOK_URL`.
-
-Không bao giờ commit file `.env`. Khi deploy, khai báo biến trên Render (backend, kèm `SPRING_PROFILES_ACTIVE=prod`) và Vercel (frontend).
